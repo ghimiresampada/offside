@@ -3,156 +3,153 @@
 
 
 
-\section{Expected Results}
+\section{Camera calibration}
+Table~\ref{cal} reports the intrinsic training residuals from the saved lens files and the fixed-board residuals from the 18 December run. They summarize different fits. The position variation describes how the estimated camera centre changes when fitting repeated observations of one pose.
 
-The proposed MotionBridge system is expected to provide a low-cost and real-time framework for human arm motion capture, simulation replication, and robotic dataset generation using only standard RGB cameras and open-source software tools. By integrating MediaPipe-based landmark detection, multi-camera triangulation, and PyBullet simulation, the system is expected to generate accurate three-dimensional representations of human arm and hand motion without requiring specialized depth sensors or wearable devices.
+\begin{table}[htbp]\centering\small
+\caption{Calibration residuals and camera-centre repeatability}\label{cal}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Camera & Intrinsic RMS (px) & Fixed-board RMS (px) & Centre RMS (mm)\\\midrule
+Front & 0.1874 & 0.0840 & 0.545\\
+Right & 0.1854 & 0.1177 & 0.844\\
+Left & 0.1769 & 0.1164 & 0.528\\
+\bottomrule\end{tabular}\end{table}
 
-The system is expected to successfully detect shoulder, elbow, wrist, and finger landmarks from multiple camera views and reconstruct their corresponding 3D world coordinates through confidence-weighted triangulation. The reconstructed arm motion is expected to be replicated in real time within a PyBullet simulation environment using inverse kinematics-based robotic arm control.
+The camera centres give baselines of 568.4 mm for front--left, 647.5 mm for front--right and 1168.4 mm for left--right. The run contains no independently measured baselines. The rotation loop closed to the displayed precision. Its translation residual was approximately $1.38\times10^{-15}$ m, as expected for transforms derived from the same poses.
 
-Simultaneously, the system is expected to generate a structured dataset containing timestamped 3D coordinates of arm and finger joints, along with corresponding robotic arm joint angles. This dataset is intended to support future applications in robotic imitation learning, teleoperation, rehabilitation engineering, and human--robot collaboration.
+\section{Independent static validation}
+The operator repositioned the board while keeping all cameras fixed. The initial third position produced a 23.083-pixel residual. Reversing the right-camera corner order reduced the residual to 0.491 pixels, but the corrected depth was only 19.2 mm from the calibration plane. The operator repeated this position to satisfy the 20 mm separation criterion. The final analysis uses the first two saved positions and the recaptured third position exactly once.
 
-Furthermore, the multi-camera architecture is expected to improve robustness against partial occlusions by utilizing redundant viewpoints, thereby maintaining reliable landmark reconstruction even when one camera view is temporarily obstructed. The complete pipeline is expected to operate on standard CPU-based hardware while maintaining near real-time performance.
+\begin{table}[htbp]\centering\small
+\caption{Three-camera reconstruction at the accepted board positions}\label{valid}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Position & Mean side & Side RMS & Distance RMS & Image RMS\\
+& (mm) & (mm) & (mm) & (px)\\\midrule
+1 & 24.97 & 0.203 & 0.255 & 0.714\\
+2 & 24.97 & 0.261 & 0.313 & 0.195\\
+3 & 25.02 & 0.246 & 0.242 & 0.510\\
+\bottomrule\end{tabular}\end{table}
 
-\section{Evaluation Metrics}
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{board.pdf}
+\caption{Static validation by camera subset. F, L and R denote front, left and right. The image residual uses all cameras, including the omitted camera for each pair.}
+\end{figure}
 
-The performance of the proposed system will be evaluated using quantitative and qualitative metrics that assess landmark detection quality, three-dimensional reconstruction accuracy, real-time performance, simulation responsiveness, dataset quality, and robustness to occlusions.
+Each board has 110 horizontal or vertical adjacent intervals and 1,953 distinct pairs of inner corners. Distance RMS uses every pair. At each position the three-camera solution gave the smallest square-length RMS among the four reconstructions. The largest individual all-distance error across the three-camera results was 1.198 mm.
 
-\subsection{Landmark Detection Performance}
+The largest pair-to-pair RMS disagreement was 2.831 mm at position 1, between front--left and left--right reconstruction. A board can shift as a whole without substantially changing its edge lengths. This explains why a good square-length result does not establish an equally small absolute position error.
 
-The effectiveness of MediaPipe Pose and MediaPipe Hands in detecting arm and hand landmarks will be evaluated using standard classification metrics based on correctly and incorrectly detected landmarks.
+\section{Controlled comparison of confidence weights}
+The comparison uses the final validation folder identified in Appendix~\ref{reproduce}. It contains 189 measured corner locations across three positions. The baseline uses equal scores. In the perturbation trials, a fixed random seed generates independent Gaussian pixel offsets with standard deviation 5 pixels per axis in one camera at a time. Rotating that role across three views gives 567 corner cases. Each method receives identical detections. The assigned scores of 0.40 and 0.95 are experimental inputs.
 
-\paragraph{1. Precision}
+\begin{table}[htbp]\centering\small
+\caption{Distance RMS on pairs accepted by both reconstruction methods}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Scenario & Common pairs & Uniform (mm) & Weighted (mm)\\\midrule
+Unmodified observations & 5,859 & 0.257 & 0.257\\
+Low score on noisy view & 17,577 & 6.712 & 2.903\\
+Low score on clean view & 17,515 & 6.699 & 9.553\\
+\bottomrule\end{tabular}\end{table}
 
-Precision measures the proportion of detected landmarks that are correctly identified.
+When the score identifies the noisy view, weighting reduces distance RMS by approximately 56.7\%. When a clean view receives the low score, the error increases by approximately 42.6\%. In the latter condition the weighted method accepts 566 of 567 points and the uniform method accepts all 567. Only distances available to both methods enter the comparison. This test quantifies sensitivity to assigned scores. It leaves open whether MediaPipe confidence reliably identifies localization error during motion.
 
-\begin{equation}
-Precision = \frac{TP}{TP+FP}
-\end{equation}
+\section{Software and kinematic checks}
+The current test suite passed all 48 automated tests. It includes checks of calibration geometry, triangulation, arm and hand association, temporal recovery, orientation conventions, retargeting, URDF structure, camera controls and simulator integration.
 
-where:
-\begin{itemize}
-    \item TP = True Positives
-    \item FP = False Positives
-\end{itemize}
+For 60 synthetic arm configurations the analytical IK solution was applied to PyBullet. The test compared simulated elbow and wrist link positions against the prescribed targets with a tolerance of 0.001 mm. A separate motor test advanced 360 simulation steps and checked that each position error settled below 1 mm. With the arm and fingers fully extended downward the model retained 102 mm of ground clearance. These tests exercise mathematical and software consistency under controlled conditions.
 
-\paragraph{2. Recall}
+\section{Live recording and data availability}
+The recorded right-arm trial used confidence weighting and smooth recovery. The first logged 2D observation occurred at 2.625 s and the last at 47.078 s. The observation CSV contains 23,486 camera--landmark rows at 613 distinct elapsed timestamps. A timestamp can contain many landmarks from several cameras. At 332 timestamps the system accepted a complete arm.
 
-Recall measures the proportion of actual landmarks that are successfully detected.
+\begin{table}[htbp]\centering\small
+\caption{Availability and timing in the recorded right-arm trial}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Measure & Result\\\midrule
+Complete arms per timestamp with detections & 332/613 (54.2\%)\\
+Wrist flexion among accepted arms & 163/332 (49.1\%)\\
+Forearm rotation among accepted arms & 160/332 (48.2\%)\\
+All 15 finger bends present & 98/332 (29.5\%)\\
+Targets with at least one clipped angle & 102/332 (30.7\%)\\
+Median host arrival spread, accepted rows & 15 ms\\
+Median interval between accepted rows & 78 ms\\
+95th percentile interval & 258 ms\\
+Longest interval & 5.094 s\\
+\bottomrule\end{tabular}\end{table}
 
-\begin{equation}
-Recall = \frac{TP}{TP+FN}
-\end{equation}
+The denominator of 613 excludes matched triplets with no logged landmarks. A full availability calculation requires a counter for every attempted triplet. Across the 44.453 s between the first and last observation timestamps, the file contains about 7.47 accepted arm rows per second. This average includes gaps. It is distinct from the preview refresh rate.
 
-where:
-\begin{itemize}
-    \item FN = False Negatives
-\end{itemize}
+\begin{figure}[htbp]\centering
+\includegraphics[width=.96\linewidth]{recording.pdf}
+\caption{Right-arm recording. Points show accepted measurements without interpolation. The bottom panel counts accepted rows in one-second bins.}
+\end{figure}
 
-\paragraph{3. F1-Score}
+The longest gap extends from 29.078 s to 34.172 s. It would be misleading to connect the arm positions across this interval with a straight line. The recording does not include a reason code for every lost sample, so the data cannot determine whether movement, occlusion or a pause caused the gap.
 
-The F1-score provides a balanced measure of precision and recall.
+\section{Example data records}
+Table~\ref{sample} displays every hundredth accepted row beginning with the first. Human flexion and commanded elbow angles agree in these rows because all four values fall inside the robot's range. The equality follows from the retargeting rule. It does not verify that the virtual elbow reached the command.
 
-\begin{equation}
-F1 = 2 \times \frac{Precision \times Recall}{Precision + Recall}
-\end{equation}
+\begin{table}[htbp]\centering\small
+\caption{Selected records from the live simulation CSV}\label{sample}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+Time (s) & Human elbow ($\degree$) & Target ($\degree$) & Wrist gap (mm)\\\midrule
+2.875 & 103.35 & 103.35 & 456.63\\
+15.125 & 18.09 & 18.09 & 435.62\\
+26.578 & 108.66 & 108.66 & 116.85\\
+42.609 & 99.50 & 99.50 & 3.54\\
+\bottomrule\end{tabular}\end{table}
 
-Higher precision, recall, and F1-score values indicate better landmark detection performance.
+\section{Simulation response}
+\begin{table}[htbp]\centering\small
+\caption{Distance to the incoming robot target over 332 accepted samples, in mm}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Link & Mean & Median & RMS & 95th percentile & Maximum\\\midrule
+Elbow & 31.85 & 8.07 & 72.29 & 202.92 & 343.66\\
+Wrist & 85.05 & 18.73 & 149.24 & 369.92 & 538.44\\
+\bottomrule\end{tabular}\end{table}
 
-\subsection{Three-Dimensional Reconstruction Accuracy}
+The wrist gap exceeded 100 mm in 95 of 332 samples. The median of 18.73 mm therefore hides a substantial tail. The first target alone differs from the initial wrist position by 456.63 mm. Another large gap occurs at 15.125 s, well after startup. Both remain in the analysis.
 
-The accuracy of the reconstructed 3D joint coordinates will be evaluated by comparing reconstructed positions with known reference measurements or predefined calibration poses.
+The simulator compares the current link state with a newly received target. The motor has had no time to respond to that target when the error is recorded. The gap can include a discontinuity after missing observations, setpoint speed limits, a change in estimated pose or movement of the demonstrator. Separating these effects requires timestamped actual joint trajectories and a controlled input. No single cause can be inferred from the aggregate errors.
 
-The Mean Reconstruction Error will be calculated as:
+\section{Feasibility and interpretation}
+The experiment establishes that the cameras, detector, geometric solver and virtual robot can operate together on the available laptop. It also identifies where further work matters most. Static board geometry was consistent, yet full finger angles were available in fewer than one third of accepted arm records. For a grasping dataset, a useful next metric is the fraction of complete reach-and-grasp sequences with uninterrupted digit observations.
 
-\begin{equation}
-E_{mean} = \frac{1}{N}\sum_{i=1}^{N}\left\|X_i-\hat{X}_i\right\|
-\end{equation}
+The project can support laboratory demonstrations and pipeline development. A claim of reliable real-time imitation across users would require additional trials, independent motion references, latency measurements and an explicit treatment of missing data.
 
-where:
-\begin{itemize}
-    \item $X_i$ represents the reference joint position,
-    \item $\hat{X}_i$ represents the reconstructed joint position,
-    \item $N$ represents the total number of evaluated joints.
-\end{itemize}
+\chapter{Remaining tasks and conclusion}
+\section{Priorities for the next evaluation}
+\begin{enumerate}
+\item \textbf{Log every acquisition attempt.} Record camera timestamps, matched and unmatched frames, missing detections, rejection reasons, recovery decisions and the final simulator command. Assign each triplet a unique identifier.
+\item \textbf{Measure dynamic accuracy.} Move a rigid object of independently measured length through the shared workspace at several speeds. Compare length error and timing with a synchronized reference. Verify camera baselines separately.
+\item \textbf{Separate simulation lag from geometric error.} Replay the same targets at fixed rates. Save actual joint states and link positions before and after each step. Report settling time, RMS distance and time-aligned trajectory error separately.
+\item \textbf{Evaluate occlusion and filtering.} Repeat an identical motion protocol with all cameras, each pair and temporary occlusions. Compare uniform and weighted reconstruction and standard and recovery modes on the same inputs. Record the fraction of available estimates alongside their error.
+\item \textbf{Curate a dataset.} Obtain permission for participant recordings, assign coded session identifiers and preserve missing-value masks. Separate participants and sessions before training or evaluating any learned refinement.
+\end{enumerate}
 
-Lower reconstruction error indicates better triangulation accuracy and more reliable 3D motion capture.
+\section{Proposed motion protocol}
+Begin with static holds, then perform ten repetitions each of elbow flexion, shoulder elevation, forearm rotation, wrist bending, hand opening and a combined reach. Repeat the sequence under a controlled one-camera obstruction. Record the camera layout, software version, lighting, trial order and reference measurements. Distinguish voluntary pauses from tracking failures.
 
-\subsection{Real-Time Processing Performance}
+For filtering comparisons, retain an unfiltered baseline and the current adaptive filter. Compare jitter at rest, onset lag during movement and error after a change of direction. If enough independent sequences become available, evaluate the originally proposed stacked LSTM as an offline refinement. The current experiment contains no trained recurrent stage.
 
-The computational efficiency of the proposed system will be evaluated using the following metrics:
+\section{Risks and mitigation}
+\begin{table}[htbp]\centering\small
+\caption{Principal risks and proposed checks}
+\begin{tabular}{@{}p{.32\linewidth}p{.61\linewidth}@{}}
+\toprule
+Risk & Check or mitigation\\\midrule
+Camera movement & Capture an independent board position after setup changes and retain each calibration run.\\
+Confident landmark error & Compare per-view residuals and record the active camera subset for each joint.\\
+Frame asynchrony & Measure exposure offset with a shared visual timing event.\\
+Loss of hand orientation & Flag missing landmarks and ill-conditioned bend planes. Preserve missing values.\\
+Abrupt robot commands & Inspect swivel wrapping, angular velocities and command discontinuities during replay.\\
+Overstated generality & Report per-session results and reserve independent participants for testing.\\
+\bottomrule\end{tabular}\end{table}
 
-\begin{itemize}
-    \item Frames Per Second (FPS)
-    \item Average processing time per frame
-    \item CPU utilization
-\end{itemize}
-
-Frames Per Second (FPS) will be computed as:
-
-\begin{equation}
-FPS = \frac{\text{Total Processed Frames}}{\text{Total Execution Time}}
-\end{equation}
-
-The system is expected to maintain near real-time operation while processing multiple camera streams simultaneously.
-
-\subsection{Simulation Replication Latency}
-
-The responsiveness of the robotic arm simulation will be measured by calculating the delay between human motion capture and corresponding robotic arm movement within PyBullet.
-
-Latency will be calculated as:
-
-\begin{equation}
-Latency = T_{simulation} - T_{capture}
-\end{equation}
-
-where:
-\begin{itemize}
-    \item $T_{capture}$ is the timestamp of landmark acquisition,
-    \item $T_{simulation}$ is the timestamp of simulation update.
-\end{itemize}
-
-Lower latency values indicate better real-time motion replication performance.
-
-\subsection{Dataset Completeness}
-
-The quality and reliability of the generated dataset will be evaluated by measuring the percentage of frames containing valid joint information.
-
-Dataset Completeness will be calculated as:
-
-\begin{equation}
-Completeness = \frac{\text{Valid Frames}}{\text{Total Frames}} \times 100
-\end{equation}
-
-A higher completeness percentage indicates successful landmark tracking and dataset generation throughout the recording session.
-
-\subsection{Occlusion Robustness}
-
-To evaluate the robustness of the proposed multi-camera framework, controlled occlusion experiments will be performed by partially blocking one or more camera views.
-
-The following factors will be analyzed:
-
-\begin{itemize}
-    \item Landmark detection continuity
-    \item Reconstruction accuracy under occlusion
-    \item Percentage of successfully reconstructed joints
-    \item Simulation stability during occluded conditions
-\end{itemize}
-
-The multi-camera configuration is expected to reduce tracking failures and improve reconstruction reliability compared to monocular camera systems.
-
-\subsection{Overall System Evaluation}
-
-The overall effectiveness of MotionBridge will be assessed by combining the above metrics to determine whether the system can provide accurate, real-time human arm motion capture and robotic dataset generation using only low-cost RGB cameras and standard computing hardware.
-
-Successful completion of the project will be demonstrated through:
-
-\begin{itemize}
-    \item Reliable landmark detection,
-    \item Accurate 3D joint reconstruction,
-    \item Real-time robotic arm simulation,
-    \item Low-latency operation,
-    \item High dataset completeness,
-    \item Robust performance under moderate occlusion conditions.
-\end{itemize}
-
-The results obtained from these evaluations will be used to assess the suitability of the proposed framework for future robotic imitation learning and human--robot interaction applications.
+\section{Conclusion}
+MotionBridge now converts three camera streams into a simulated right-arm movement and an inspectable pair of data files. The fixed-board procedure produced submillimetre relative distance errors in the three accepted validation poses. The analytical solver reproduced the prescribed synthetic poses in the simulator. The live recording exposed a different limitation. Complete arm records were intermittent, finger coverage was lower still, and the simulated wrist sometimes lagged far behind its incoming target. The next milestone is a controlled motion study that measures these failure modes separately.
