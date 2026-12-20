@@ -1,59 +1,17 @@
-\chapter{REMAINING TASKS}
- 
-The core software pipeline described is completed and has
-been validated algorithmically. The remaining work falls into
-four categories: hardware-dependent data collection, quantitative
-evaluation against the metrics defined in the proposal, robustness
-testing, and final documentation.
- 
-\section{Hardware Calibration and Live Capture}
- 
-\begin{itemize}
-    \item \textbf{Improve extrinsic calibration accuracy} (currently
-    2.43--3.63\,px, above the $\sim$1.0\,px target): capture more
-    checkerboard shots specifically within the shared 3-camera overlap
-    zone, with wider pose variety, since this is the most likely source
-    of the elevated error and the outlier reconstructions.
-    \item Re-run \texttt{main.py} after re-calibration and confirm the
-    12.76\% implausible-reconstruction rate decreases.
-    \item Complete intrinsic calibration re-checks only if a camera's
-    lens/zoom/focus changes  current intrinsic results (0.21--0.31\,px)
-    are already solid and do not need rework.
-    \item \textbf{Re-measure FPS} after the inference-downscaling and
-    thread-pool fixes, using\texttt{analyze\_dataset.py} on a fresh session.
-    \item \textbf{Investigate the outlier reconstruction rate}: re-run
-    with \texttt{MIN\_CONFIDENCE\_TO\_USE\_VIEW} raised from 0.3 to 0.6 in
-    \texttt{config.py}, and compare the outlier percentage
-    (\texttt{analyze\_dataset.py}) before and after.
-\end{itemize}
- 
-\section{Quantitative Evaluation}
- 
-The following metrics, specified in the proposal, still require live data
-collection to report:
- 
-\begin{itemize}
-    \item \textbf{Landmark detection performance}: precision, recall,
-    F1-score for MediaPipe Pose/Hands against manually verified ground
-    truth poses.
-    \item \textbf{3D reconstruction accuracy}:  mean reconstruction error
-    against known reference measurements or fixed calibration poses. Unlike the synthetic validation in Chapter 6, this must use
-    real camera noise and real calibration error.
-    \item \textbf{Real-time processing performance}: FPS, average
-    per-frame processing time, CPU utilization.
-    \item \textbf{Simulation replication latency}: delay between capture
-    timestamp and simulation update.
-    \item \textbf{Dataset completeness}: percentage of frames with valid
-    joint data across a full recording session.
-\end{itemize}
- 
-\section{Occlusion Robustness Testing}
- 
-Controlled occlusion experiments : manually
-blocking one camera's view during capture and measuring the resulting
-change in landmark detection continuity, reconstruction accuracy, and
-simulation stability, to verify the multi-camera redundancy behaves as
-intended when a view is lost.
+\chapter{REMAINING TASKS AND CONCLUSION}
+\section{Priorities for the next evaluation}
+\begin{enumerate}
+\item \textbf{Log every acquisition attempt.} Record camera timestamps, matched and unmatched frames, missing detections, rejection reasons, recovery decisions and the final simulator command. Assign each triplet a unique identifier.
+\item \textbf{Measure dynamic accuracy.} Move a rigid object of independently measured length through the shared workspace at several speeds. Compare length error and timing with a synchronized reference. Verify camera baselines separately.
+\item \textbf{Separate simulation lag from geometric error.} Replay the same targets at fixed rates. Save actual joint states and link positions before and after each step. Report settling time, RMS distance and time-aligned trajectory error separately.
+\item \textbf{Evaluate occlusion and filtering.} Repeat an identical motion protocol with all cameras, each pair and temporary occlusions. Compare uniform and weighted reconstruction and standard and recovery modes on the same inputs. Record the fraction of available estimates alongside their error.
+\item \textbf{Curate a dataset.} Obtain permission for participant recordings, assign coded session identifiers and preserve missing-value masks. Separate participants and sessions before training or evaluating any learned refinement.
+\end{enumerate}
+
+\section{Proposed motion protocol}
+Begin with static holds, then perform ten repetitions each of elbow flexion, shoulder elevation, forearm rotation, wrist bending, hand opening and a combined reach. Repeat the sequence under a controlled one-camera obstruction. Record the camera layout, software version, lighting, trial order and reference measurements. Distinguish voluntary pauses from tracking failures.
+
+For filtering comparisons, retain an unfiltered baseline and the current adaptive filter. Compare jitter at rest, onset lag during movement and error after a change of direction. If enough independent sequences become available, evaluate the originally proposed stacked LSTM as an offline refinement. The current experiment contains no trained recurrent stage.
 
 \section{Remaining Milestones}
 \begin{figure}[ht]
@@ -84,46 +42,20 @@ intended when a view is lost.
           across all refinement stages.
 \end{enumerate}
 
-\section{Risks and Mitigation Strategies}
+\section{Risks and mitigation}
+\begin{table}[htbp]\centering\small
+\caption{Principal risks and proposed checks}
+\begin{tabular}{@{}p{.32\linewidth}p{.61\linewidth}@{}}
+\toprule
+Risk & Check or mitigation\\\midrule
+Camera movement & Capture an independent board position after setup changes and retain each calibration run.\\
+Confident landmark error & Compare per-view residuals and record the active camera subset for each joint.\\
+Frame asynchrony & Measure exposure offset with a shared visual timing event.\\
+Loss of hand orientation & Flag missing landmarks and ill-conditioned bend planes. Preserve missing values.\\
+Abrupt robot commands & Inspect swivel wrapping, angular velocities and command discontinuities during replay.\\
+Overstated generality & Report per-session results and reserve independent participants for testing.\\
+\bottomrule\end{tabular}\end{table}
 
-\subsection*{Risk 1: Insufficient Dataset Stabilization}
+\section{Conclusion}
+MotionBridge now converts three camera streams into a simulated right-arm movement and an inspectable pair of data files. The fixed-board procedure produced submillimetre relative distance errors in the three accepted validation poses. The analytical solver reproduced the prescribed synthetic poses in the simulator. The live recording exposed a different limitation. Complete arm records were intermittent, finger coverage was lower still, and the simulated wrist sometimes lagged far behind its incoming target. The next milestone is a controlled motion study that measures these failure modes separately.
 
-Current dataset capture lacks systematic evaluation of jitter and 
-trajectory consistency.
-
-\textbf{Mitigation:}  
-Define objective metrics (RMSE, coordinate variance, maximum acceleration) 
-and conduct controlled evaluation experiments.
-
-\subsection*{Risk 2: One Euro Filter Parameter Sensitivity}
-
-Improper parameter selection may lead to over-smoothing or residual jitter.
-
-\textbf{Mitigation:}  
-Conduct structured parameter tuning and document results empirically.
-
-\subsection*{Risk 3: LSTM Training Ineffectiveness}
-
-The LSTM refinement stage may not significantly outperform the analytical filter.
-
-\textbf{Mitigation:}  
-Use simplified architecture, regularization, and sufficient motion diversity 
-to improve generalization performance.
-
-\subsection*{Risk 4: Timeline Compression}
-
-Remaining tasks involve experimentation and benchmarking, which may require 
-additional iteration time.
-
-\textbf{Mitigation:}  
-Prioritize filter validation and dataset stabilization first, ensuring 
-a stable analytical baseline before implementing learning-based refinement.
-
-\section{Overall Assessment}
-
-The project has successfully established its structural foundation, including 
-calibration, triangulation, and preliminary robotic simulation. The remaining 
-work focuses primarily on stabilization, evaluation, and refinement rather 
-than architectural redesign. With systematic experimentation and parameter 
-optimization, the system can be matured into a fully validated motion capture 
-and dataset generation framework within the remaining timeline.
